@@ -6,7 +6,7 @@
 [![SHAP](https://img.shields.io/badge/XAI-SHAP-blueviolet)](https://shap.readthedocs.io/)
 [![Proje Türü](https://img.shields.io/badge/Tür-Akademik%20Ders%20Projesi-2ea44f)](#)
 
-> 🔗 **Canlı Uygulama (Streamlit Cloud):** *(Canlıya alındıktan sonra URL buraya eklenecektir)*
+> 🔗 **Canlı Uygulama (Streamlit Cloud):** [https://nyc-chicago-energy.streamlit.app/](https://nyc-chicago-energy.streamlit.app/)
 
 Bu çalışma, **kentsel veri madenciliği ve makine öğrenmesi** kapsamında geliştirilmiş **akademik bir ders projesidir**. Proje, **New York City (Local Law 84)** ve **Chicago (Energy Benchmarking)** 2023 yılı resmi bina enerji verilerini kullanarak **veri sızıntısından arındırılmış (leak-free)** fiziksel modellerle bina enerji yoğunluğunu (**Site EUI, kWh/m²**) ve yüksek karbon riskini tahmin eder; şehirler arası transfer öğrenme (*Domain Shift*), SVM şehir parmak izi ve SHAP açıklanabilir yapay zeka analizleri sunar.
 
