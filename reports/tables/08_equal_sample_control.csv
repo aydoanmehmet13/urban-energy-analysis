@@ -1,0 +1,7 @@
+Eğitim_Grubu,Eğitim_N,Test_Şehri,RF_R2,RF_ROC_AUC,RBF_SVC_ROC_AUC
+NYC (Tam),22947,NYC,0.0856,0.6859,0.6822
+NYC (Tam),22947,Chicago,0.1829,0.6938,0.7132
+NYC (Eşitlenmiş),1984,NYC,0.0684,0.6624,0.6615
+NYC (Eşitlenmiş),1984,Chicago,0.0358,0.6601,0.6511
+Chicago (Tam),1984,NYC,-0.0387,0.5677,0.6032
+Chicago (Tam),1984,Chicago,0.1944,0.7138,0.7113

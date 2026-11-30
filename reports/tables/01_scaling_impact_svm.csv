@@ -1,0 +1,13 @@
+Şehir,Model,Ölçekleme,F1_Score,ROC_AUC
+Chicago,Linear SVC,Ölçeksiz (Ham),0.4669,0.7066
+Chicago,RBF SVC,Ölçeksiz (Ham),0.4012,0.5896
+Chicago,Linear SVC,StandardScaler,0.4656,0.7075
+Chicago,RBF SVC,StandardScaler,0.5031,0.7188
+Chicago,Linear SVC,RobustScaler,0.4656,0.7075
+Chicago,RBF SVC,RobustScaler,0.503,0.7125
+NYC,Linear SVC,Ölçeksiz (Ham),0.4432,0.6473
+NYC,RBF SVC,Ölçeksiz (Ham),0.3642,0.571
+NYC,Linear SVC,StandardScaler,0.4434,0.6473
+NYC,RBF SVC,StandardScaler,0.4624,0.676
+NYC,Linear SVC,RobustScaler,0.4434,0.6473
+NYC,RBF SVC,RobustScaler,0.4621,0.6777

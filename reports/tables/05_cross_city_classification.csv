@@ -1,0 +1,9 @@
+Model,Eğitim,Test,F1_Score,Precision,Recall,ROC_AUC
+RBF SVC (Tuned),NYC,NYC,0.4677,0.3604,0.6662,0.6822
+Random Forest,NYC,NYC,0.4562,0.3714,0.5912,0.6859
+RBF SVC (Tuned),NYC,Chicago,0.4876,0.4726,0.5036,0.7132
+Random Forest,NYC,Chicago,0.5102,0.4777,0.5474,0.6938
+RBF SVC (Tuned),Chicago,NYC,0.4296,0.304,0.7321,0.6032
+Random Forest,Chicago,NYC,0.3626,0.2865,0.4937,0.5677
+RBF SVC (Tuned),Chicago,Chicago,0.5045,0.425,0.6204,0.7113
+Random Forest,Chicago,Chicago,0.5061,0.4346,0.6058,0.7138
