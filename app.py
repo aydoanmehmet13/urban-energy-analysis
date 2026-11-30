@@ -270,7 +270,11 @@ with tab1:
                 f"- **Chicago:** `{est_chi_mwh:,.0f} MWh/yıl`\n"
                 f"- **Fark:** `{est_chi_mwh - est_nyc_mwh:+,.0f} MWh/yıl`"
             )
-
+            st.caption(
+                "ℹ️ **Model Kısıtı:** Bu değer yalnızca 4 fiziksel özellikten üretilen taban referans "
+                "tahminidir (HVAC, doluluk ve yalıtım verisi yoktur). Ana operasyonel çıktı yüksek risk "
+                "sınıflandırmasıdır (ROC-AUC ≈ 0,69–0,71)."
+            )
         # Kıyaslama Grafiği: Tahmin vs. Gerçek Kategori Medyanları
         nyc_cat_med = df[(df["city"] == "NYC") & (df["property_group"] == prop_type)]["site_eui_kwh_m2"].median()
         chi_cat_med = df[(df["city"] == "Chicago") & (df["property_group"] == prop_type)]["site_eui_kwh_m2"].median()
@@ -338,7 +342,11 @@ with tab2:
             center_lat = 40.73 if map_city == "NYC" else 41.88
             center_lon = -73.94 if map_city == "NYC" else -87.63
             st.plotly_chart(plot_city_map(geo_sample, center_lat, center_lon, zoom=10), use_container_width=True)
-            st.caption(f"Hızlı etkileşim için koordinatı geçerli binalardan {sample_n:,} adet örneklem gösterilmektedir.")
+            pct = (sample_n / len(geo_df)) * 100
+            st.caption(
+                f"Hızlı etkileşim için koordinatı geçerli {len(geo_df):,} binadan {sample_n:,} adedi "
+                f"(%{pct:.1f}) haritada gösterilmektedir."
+            )
         else:
             st.info("Seçilen şehir/filtre için geçerli enlem-boylam kaydı bulunamadı.")
 
