@@ -1,9 +1,9 @@
-Model,Eğitim,Test,R2,RMSE_kWh_m2,MAE_kWh_m2,Bias_kWh_m2
-Ridge Regresyon,NYC,NYC,0.0905,115.15,80.03,-0.13
+Model,Train,Test,R2,RMSE_kWh_m2,MAE_kWh_m2,Bias_kWh_m2
+Ridge Regression,NYC,NYC,0.0905,115.15,80.03,-0.13
 Random Forest,NYC,NYC,0.0856,115.46,78.58,0.17
-Ridge Regresyon,NYC,Chicago,0.1601,95.44,67.64,-21.34
+Ridge Regression,NYC,Chicago,0.1601,95.44,67.64,-21.34
 Random Forest,NYC,Chicago,0.1829,94.13,69.17,-15.14
-Ridge Regresyon,Chicago,NYC,-0.0574,124.17,89.77,28.18
+Ridge Regression,Chicago,NYC,-0.0574,124.17,89.77,28.18
 Random Forest,Chicago,NYC,-0.0387,123.06,89.03,25.09
-Ridge Regresyon,Chicago,Chicago,0.2473,90.34,67.81,4.38
+Ridge Regression,Chicago,Chicago,0.2473,90.34,67.81,4.38
 Random Forest,Chicago,Chicago,0.1944,93.47,68.08,5.67

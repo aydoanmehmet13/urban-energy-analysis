@@ -1,7 +1,7 @@
-Senaryo,Model,Balanced_Acc,Chicago_F1,ROC_AUC
-A: Yalnızca Fiziksel,Linear SVC,0.7067,0.2837,0.7935
-A: Yalnızca Fiziksel,RBF SVC,0.7591,0.2968,0.8173
-B: Fiziksel + Site EUI,Linear SVC,0.7134,0.2888,0.7981
-B: Fiziksel + Site EUI,RBF SVC,0.776,0.3222,0.8413
-C: Dengeli 1:1 (Fiziksel + EUI),Linear SVC,0.7097,0.7067,0.798
-C: Dengeli 1:1 (Fiziksel + EUI),RBF SVC,0.7732,0.7899,0.8303
+Scenario,Model,Balanced_Acc,Chicago_F1,ROC_AUC
+A: Physical Only,Linear SVC,0.7067,0.2837,0.7935
+A: Physical Only,RBF SVC,0.7591,0.2968,0.8173
+B: Physical + Site EUI,Linear SVC,0.7134,0.2888,0.7981
+B: Physical + Site EUI,RBF SVC,0.776,0.3222,0.8413
+C: Balanced 1:1 (Physical + EUI),Linear SVC,0.7097,0.7067,0.798
+C: Balanced 1:1 (Physical + EUI),RBF SVC,0.7732,0.7899,0.8303

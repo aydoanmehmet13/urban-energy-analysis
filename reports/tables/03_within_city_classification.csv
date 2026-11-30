@@ -1,11 +1,11 @@
-Şehir,Model,F1_Score,Precision,Recall,ROC_AUC,Süre_sn
-NYC,Lojistik Regresyon,0.4435,0.3321,0.6676,0.6483,0.06
+City,Model,F1_Score,Precision,Recall,ROC_AUC,Time_sec
+NYC,Logistic Regression,0.4435,0.3321,0.6676,0.6483,0.04
 NYC,Linear SVC,0.4444,0.3322,0.6711,0.6482,0.02
-NYC,RBF SVC (Tuned),0.4677,0.3604,0.6662,0.6822,20.81
-NYC,Random Forest,0.4562,0.3714,0.5912,0.6859,0.75
-NYC,LightGBM,0.4815,0.3739,0.676,0.7059,0.17
-Chicago,Lojistik Regresyon,0.4745,0.4745,0.4745,0.7081,0.02
+NYC,RBF SVC (Tuned),0.4677,0.3604,0.6662,0.6822,19.25
+NYC,Random Forest,0.4562,0.3714,0.5912,0.6859,0.61
+NYC,LightGBM,0.4815,0.3739,0.676,0.7059,0.14
+Chicago,Logistic Regression,0.4745,0.4745,0.4745,0.7081,0.01
 Chicago,Linear SVC,0.4656,0.488,0.4453,0.7075,0.01
-Chicago,RBF SVC (Tuned),0.5045,0.425,0.6204,0.7113,0.43
-Chicago,Random Forest,0.5061,0.4346,0.6058,0.7138,0.37
-Chicago,LightGBM,0.4688,0.4098,0.5474,0.6716,0.09
+Chicago,RBF SVC (Tuned),0.5045,0.425,0.6204,0.7113,0.37
+Chicago,Random Forest,0.5061,0.4346,0.6058,0.7138,0.29
+Chicago,LightGBM,0.4688,0.4098,0.5474,0.6716,0.08

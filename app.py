@@ -7,10 +7,10 @@ import plotly.graph_objects as go
 import streamlit as st
 
 # ==============================================================================
-# SAYFA AYARLARI VE SABİTLER
+# PAGE CONFIGURATION & CONSTANTS
 # ==============================================================================
 st.set_page_config(
-    page_title="NYC vs. Chicago | Kentsel Bina Enerji & Karbon Analizi",
+    page_title="NYC vs. Chicago | Urban Building Energy & Carbon Analysis",
     page_icon="🏙️",
     layout="wide",
     initial_sidebar_state="expanded"
@@ -38,7 +38,7 @@ PROPERTY_GROUPS = [
 ]
 
 # ==============================================================================
-# ÖNBELLEKLİ VERİ VE MODEL YÜKLEYİCİLER
+# CACHED DATA & MODEL LOADERS
 # ==============================================================================
 @st.cache_data
 def load_clean_data():
@@ -46,12 +46,51 @@ def load_clean_data():
         return None
     return pd.read_csv(DATA_PATH)
 
+
+def localize_table(df_in):
+    """Normalizes Turkish column names and labels from precomputed CSVs to English."""
+    if df_in is None:
+        return None
+    out = df_in.copy()
+
+    col_map = {
+        "Şehir": "City",
+        "Ölçekleme": "Scaling",
+        "Eğitim": "Train",
+        "Test": "Test",
+        "Eğitim_Grubu": "Training Group",
+        "Eğitim_N": "Train N",
+        "Test_Şehri": "Test City",
+        "Senaryo": "Scenario",
+        "Özellik": "Feature",
+        "Bias_kWh_m2": "Bias (kWh/m²)",
+    }
+    out = out.rename(columns={k: v for k, v in col_map.items() if k in out.columns})
+
+    val_map = {
+        "Ölçeksiz": "Unscaled",
+        "Ölçeksiz (Ham)": "Unscaled (Raw)",
+        "NYC (Tam)": "NYC (Full)",
+        "NYC (Eşitlenmiş)": "NYC (Matched)",
+        "Chicago (Tam)": "Chicago (Full)",
+        "A: Yalnızca Fiziksel": "A: Physical Only",
+        "B: Fiziksel + Site EUI": "B: Physical + Site EUI",
+        "C: Dengeli 1:1 (Fiziksel + EUI)": "C: Balanced 1:1 (Physical + EUI)",
+    }
+    for col in out.select_dtypes(include="object").columns:
+        out[col] = out[col].replace(val_map)
+        out[col] = out[col].str.replace("Tip: ", "Type: ", regex=False)
+
+    return out
+
+
 @st.cache_data
 def load_table(filename):
     path = os.path.join(TABLES_DIR, filename)
     if not os.path.exists(path):
         return None
-    return pd.read_csv(path)
+    return localize_table(pd.read_csv(path))
+
 
 @st.cache_resource
 def load_models():
@@ -65,6 +104,7 @@ def load_models():
         if os.path.exists(path):
             loaded[k] = joblib.load(path)
     return loaded
+
 
 def make_risk_gauge(prob, title):
     bar_color = "#FF4B4B" if prob >= 50 else ("#FFA500" if prob >= 25 else "#00CC96")
@@ -96,8 +136,9 @@ def make_risk_gauge(prob, title):
     )
     return fig
 
+
 def plot_city_map(map_df, center_lat, center_lon, zoom=10):
-    """Plotly sürümüne göre scatter_map veya scatter_mapbox kullanır."""
+    """Uses scatter_map or scatter_mapbox depending on the installed Plotly version."""
     common_kwargs = dict(
         data_frame=map_df,
         lat="latitude",
@@ -117,7 +158,12 @@ def plot_city_map(map_df, center_lat, center_lon, zoom=10):
         zoom=zoom,
         center={"lat": center_lat, "lon": center_lon},
         height=460,
-        labels={"site_eui_kwh_m2": "Site EUI (kWh/m²)"}
+        labels={
+            "site_eui_kwh_m2": "Site EUI (kWh/m²)",
+            "city": "City",
+            "gfa_m2": "Floor Area (m²)",
+            "year_built": "Year Built"
+        }
     )
     if hasattr(px, "scatter_map"):
         fig = px.scatter_map(**common_kwargs, map_style="open-street-map")
@@ -126,82 +172,82 @@ def plot_city_map(map_df, center_lat, center_lon, zoom=10):
     fig.update_layout(margin=dict(l=0, r=0, t=10, b=0))
     return fig
 
+
 # ==============================================================================
-# ANA YÜKLEME KONTROLÜ
+# MAIN LOAD CHECK & SIDEBAR
 # ==============================================================================
 df = load_clean_data()
 models = load_models()
 
-st.title("🏙️ Çapraz Şehir Bina Enerji Verimliliği & Karbon Risk Analizi")
+st.title("🏙️ Cross-City Building Energy Efficiency & Carbon Risk Analysis")
 st.caption(
     "NYC Local Law 84 & Chicago Energy Benchmarking (2023) | "
-    "Sızıntısız Fiziksel Modelleme, SVM Sınıflandırma, Çapraz Aktarım ve SHAP"
+    "Leak-Free Physical Modeling, SVM Classification, Cross-City Transfer & SHAP"
 )
 
 if df is None:
-    st.error(f"Temiz veri seti bulunamadı: `{DATA_PATH}`. Lütfen önce veri hazırlama adımını çalıştırın.")
+    st.error(f"Cleaned dataset not found: `{DATA_PATH}`. Please run the data preparation step first.")
     st.stop()
 
-# Yan Menü Özeti
 with st.sidebar:
-    st.header("Proje Özeti")
-    st.metric("Toplam Temiz Bina (2023)", f"{len(df):,}")
+    st.header("Project Summary")
+    st.metric("Total Clean Buildings (2023)", f"{len(df):,}")
     c1, c2 = st.columns(2)
     c1.metric("NYC", f"{(df['city'] == 'NYC').sum():,}")
     c2.metric("Chicago", f"{(df['city'] == 'Chicago').sum():,}")
-    st.metric("Yüksek Risk Eşiği (Q75)", f"{RISK_THRESHOLD} kWh/m²")
+    st.metric("High-Risk Threshold (Q75)", f"{RISK_THRESHOLD} kWh/m²")
     st.divider()
     st.markdown(
-        "**Aktif Model Dosyaları:** "
-        f"`{len(models)} / 6` yüklendi.\n\n"
-        "**Fiziksel Girdiler (Sızıntısız):**\n"
-        "- `log_gfa_m2` (Kapalı Alan)\n"
-        "- `building_age` (Bina Yaşı)\n"
-        "- `is_campus` (Çoklu Bina)\n"
-        "- `property_group` (Kullanım Tipi)"
+        "**Active Model Files:** "
+        f"`{len(models)} / 6` loaded.\n\n"
+        "**Physical Features (Leak-Free):**\n"
+        "- `log_gfa_m2` (Log Floor Area)\n"
+        "- `building_age` (Building Age)\n"
+        "- `is_campus` (Multi-Building / Campus)\n"
+        "- `property_group` (Property Usage Type)"
     )
 
 # ==============================================================================
-# 4 SEKMELİ YAPI
+# 4-TAB LAYOUT
 # ==============================================================================
 tab1, tab2, tab3, tab4 = st.tabs([
-    "🔮 1. Bina Simülatörü",
-    "🗺️ 2. Veri Keşfi & Harita (EDA)",
-    "📊 3. Modeller & Çapraz Transfer",
-    "🧠 4. SHAP & Politika Önerileri"
+    "🔮 1. Building Simulator",
+    "🗺️ 2. Data Exploration & Map (EDA)",
+    "📊 3. Models & Cross-City Transfer",
+    "🧠 4. SHAP & Policy Insights"
 ])
 
 # ------------------------------------------------------------------------------
-# SEKME 1: BİNA ENERJİ VE KARBON RİSK SİMÜLATÖRÜ
+# TAB 1: BUILDING ENERGY & CARBON RISK SIMULATOR
 # ------------------------------------------------------------------------------
 with tab1:
-    st.subheader("Fiziksel Özelliklerden Anlık Site EUI ve Yüksek Risk Tahmini")
+    st.subheader("Real-Time Site EUI and High-Risk Prediction from Physical Attributes")
     st.markdown(
-        "Aşağıdaki parametreleri değiştirerek **aynı fiziksel binanın** New York ve Chicago "
-        "modellerinde nasıl farklı enerji yoğunluğu ve karbon riski ürettiğini anlık kıyaslayın."
+        "Adjust the parameters below to compare how **the exact same physical building** "
+        "yields different energy intensity and carbon risk predictions under New York vs. Chicago models."
     )
 
     if len(models) < 6:
         st.warning(
-            f"`models/` klasöründe 6 modelden yalnızca {len(models)} tanesi bulundu. "
-            "Tüm simülasyonlar için `python train.py` komutunu çalıştırın."
+            f"Only {len(models)} of 6 model files were found in `models/`. "
+            "Run `python train.py` to enable all simulations."
         )
     else:
         col_in1, col_in2, col_in3, col_in4 = st.columns([1.4, 1.2, 1.2, 1.0])
 
         with col_in1:
-            prop_type = st.selectbox("Bina Kullanım Tipi", PROPERTY_GROUPS, index=1)
+            prop_type = st.selectbox("Property Usage Type", PROPERTY_GROUPS, index=1)
         with col_in2:
             gfa_m2 = st.number_input(
-                "Toplam Kapalı Alan (m²)",
+                "Gross Floor Area (m²)",
                 min_value=250, max_value=200000, value=10000, step=500
             )
         with col_in3:
-            year_built = st.slider("Yapım Yılı", min_value=1880, max_value=2023, value=1975)
+            year_built = st.slider("Year Built", min_value=1880, max_value=2023, value=1975)
         with col_in4:
-            is_campus_bool = st.checkbox("Çoklu Bina / Kampüs", value=False)
+            is_campus_bool = st.checkbox("Multi-Building / Campus", value=False)
             clf_choice = st.radio(
-                "Risk Sınıflandırıcısı",
+                "Risk Classifier",
                 ["RBF SVC (SVM)", "Random Forest"],
                 horizontal=False
             )
@@ -216,9 +262,9 @@ with tab1:
 
         if prop_type == "Warehouse & Industrial":
             st.info(
-                "ℹ️ **Domain Shift Notu:** Chicago 2023 eğitim verisinde `Warehouse & Industrial` "
-                "kategorisi bulunmamaktadır (%0,0). Chicago modeli bu kategori için bilinmeyen "
-                "sınıf varsayılanı (`handle_unknown='ignore'`) ile tahmin üretir."
+                "ℹ️ **Domain Shift Note:** The `Warehouse & Industrial` category is absent from the "
+                "Chicago 2023 training dataset (0.0%). The Chicago model evaluates this input using its "
+                "unseen-category fallback (`handle_unknown='ignore'`)."
             )
 
         nyc_eui = float(models["nyc_rf_reg"].predict(input_df)[0])
@@ -236,11 +282,11 @@ with tab1:
 
         def render_risk_badge(prob, model_name):
             if prob >= 50.0:
-                st.error(f"🔴 **Yüksek Riskli Bina** ({model_name}: %{prob:.1f})")
+                st.error(f"🔴 **High-Risk Building** ({model_name}: {prob:.1f}%)")
             elif prob >= 25.0:
-                st.warning(f"🟠 **Orta / Sınırda Risk** ({model_name}: %{prob:.1f} | Taban oran: %25)")
+                st.warning(f"🟠 **Moderate / Borderline Risk** ({model_name}: {prob:.1f}% | Base rate: 25%)")
             else:
-                st.success(f"🟢 **Verimli / Düşük Riskli Bina** ({model_name}: %{prob:.1f})")
+                st.success(f"🟢 **Efficient / Low-Risk Building** ({model_name}: {prob:.1f}%)")
 
         diff_eui = chi_eui - nyc_eui
 
@@ -248,91 +294,92 @@ with tab1:
         res_col1, res_col2, res_col3 = st.columns(3)
 
         with res_col1:
-            st.markdown("#### 🗽 New York (NYC) Modeli")
-            st.metric("Tahmini Site EUI", f"{nyc_eui:.1f} kWh/m²", f"{nyc_eui - RISK_THRESHOLD:+.1f} (eşiğe göre)")
+            st.markdown("#### 🗽 New York (NYC) Model")
+            st.metric("Predicted Site EUI", f"{nyc_eui:.1f} kWh/m²", f"{nyc_eui - RISK_THRESHOLD:+.1f} vs. threshold")
             render_risk_badge(nyc_risk_prob, clf_choice)
-            st.plotly_chart(make_risk_gauge(nyc_risk_prob, "NYC Risk İbresi"), use_container_width=True)
+            st.plotly_chart(make_risk_gauge(nyc_risk_prob, "NYC Risk Gauge"), use_container_width=True)
 
         with res_col2:
-            st.markdown("#### 🌬️ Chicago Modeli")
-            st.metric("Tahmini Site EUI", f"{chi_eui:.1f} kWh/m²", f"{chi_eui - RISK_THRESHOLD:+.1f} (eşiğe göre)")
+            st.markdown("#### 🌬️ Chicago Model")
+            st.metric("Predicted Site EUI", f"{chi_eui:.1f} kWh/m²", f"{chi_eui - RISK_THRESHOLD:+.1f} vs. threshold")
             render_risk_badge(chi_risk_prob, clf_choice)
-            st.plotly_chart(make_risk_gauge(chi_risk_prob, "Chicago Risk İbresi"), use_container_width=True)
+            st.plotly_chart(make_risk_gauge(chi_risk_prob, "Chicago Risk Gauge"), use_container_width=True)
 
         with res_col3:
-            st.markdown("#### 🌍 Çapraz Şehir İklim & Stok Farkı")
-            st.metric("Chicago − NYC Farkı", f"{diff_eui:+.1f} kWh/m²", f"Bina Yaşı: {building_age} yıl")
+            st.markdown("#### 🌍 Cross-City Climate & Stock Gap")
+            st.metric("Chicago − NYC Difference", f"{diff_eui:+.1f} kWh/m²", f"Building Age: {building_age} yrs")
             est_nyc_mwh = (nyc_eui * gfa_m2) / 1000.0
             est_chi_mwh = (chi_eui * gfa_m2) / 1000.0
             st.info(
-                f"**Yıllık Tahmini Toplam Tüketim**\n\n"
-                f"- **NYC:** `{est_nyc_mwh:,.0f} MWh/yıl`\n"
-                f"- **Chicago:** `{est_chi_mwh:,.0f} MWh/yıl`\n"
-                f"- **Fark:** `{est_chi_mwh - est_nyc_mwh:+,.0f} MWh/yıl`"
+                f"**Estimated Annual Total Consumption**\n\n"
+                f"- **NYC:** `{est_nyc_mwh:,.0f} MWh/yr`\n"
+                f"- **Chicago:** `{est_chi_mwh:,.0f} MWh/yr`\n"
+                f"- **Difference:** `{est_chi_mwh - est_nyc_mwh:+,.0f} MWh/yr`"
             )
             st.caption(
-                "ℹ️ **Model Kısıtı:** Bu değer yalnızca 4 fiziksel özellikten üretilen taban referans "
-                "tahminidir (HVAC, doluluk ve yalıtım verisi yoktur). Ana operasyonel çıktı yüksek risk "
-                "sınıflandırmasıdır (ROC-AUC ≈ 0,69–0,71)."
+                "ℹ️ **Model Limitation:** This figure is a baseline physical reference estimate derived "
+                "solely from 4 physical attributes (excluding HVAC, occupancy, and insulation data). "
+                "The primary operational output is high-risk screening (ROC-AUC ≈ 0.69–0.71)."
             )
-        # Kıyaslama Grafiği: Tahmin vs. Gerçek Kategori Medyanları
+
+        # Comparison Bar Chart: Prediction vs. Actual Category Medians
         nyc_cat_med = df[(df["city"] == "NYC") & (df["property_group"] == prop_type)]["site_eui_kwh_m2"].median()
         chi_cat_med = df[(df["city"] == "Chicago") & (df["property_group"] == prop_type)]["site_eui_kwh_m2"].median()
 
         comp_rows = [
-            {"Etiket": "NYC Model Tahmini", "EUI": nyc_eui, "Grup": "NYC"},
-            {"Etiket": "Chicago Model Tahmini", "EUI": chi_eui, "Grup": "Chicago"},
+            {"Label": "NYC Model Prediction", "EUI": nyc_eui, "City": "NYC"},
+            {"Label": "Chicago Model Prediction", "EUI": chi_eui, "City": "Chicago"},
         ]
         if pd.notna(nyc_cat_med):
-            comp_rows.append({"Etiket": f"NYC {prop_type} Medyanı", "EUI": nyc_cat_med, "Grup": "NYC"})
+            comp_rows.append({"Label": f"NYC {prop_type} Median", "EUI": nyc_cat_med, "City": "NYC"})
         if pd.notna(chi_cat_med):
-            comp_rows.append({"Etiket": f"Chicago {prop_type} Medyanı", "EUI": chi_cat_med, "Grup": "Chicago"})
+            comp_rows.append({"Label": f"Chicago {prop_type} Median", "EUI": chi_cat_med, "City": "Chicago"})
 
         comp_df = pd.DataFrame(comp_rows)
         fig_sim = px.bar(
-            comp_df, x="Etiket", y="EUI", color="Grup", text_auto=".1f",
+            comp_df, x="Label", y="EUI", color="City", text_auto=".1f",
             color_discrete_map=CITY_COLORS,
-            title=f"Simüle Edilen Bina ({gfa_m2:,} m², {year_built}) vs. Şehir Kategori Medyanları"
+            title=f"Simulated Building ({gfa_m2:,} m², Built {year_built}) vs. City Category Medians"
         )
         fig_sim.add_hline(
             y=RISK_THRESHOLD, line_dash="dash", line_color="#FF4B4B",
-            annotation_text=f"Yüksek Risk Eşiği ({RISK_THRESHOLD} kWh/m²)"
+            annotation_text=f"High-Risk Threshold ({RISK_THRESHOLD} kWh/m²)"
         )
         fig_sim.update_layout(yaxis_title="Site EUI (kWh/m²)", xaxis_title="", height=380)
         st.plotly_chart(fig_sim, use_container_width=True)
 
 # ------------------------------------------------------------------------------
-# SEKME 2: VERİ KEŞFİ VE HARİTA (EDA)
+# TAB 2: EXPLORATORY DATA ANALYSIS & SPATIAL MAP
 # ------------------------------------------------------------------------------
 with tab2:
-    st.subheader("Keşifsel Veri Analizi ve Coğrafi Dağılım")
+    st.subheader("Exploratory Data Analysis & Spatial Distribution")
 
     f1, f2 = st.columns([1, 2])
     with f1:
-        selected_city = st.selectbox("Harita ve Özet İçin Şehir Seçin", ["İkisi (NYC + Chicago)", "NYC", "Chicago"])
+        selected_city = st.selectbox("Select City for Map & Summary", ["Both (NYC + Chicago)", "NYC", "Chicago"])
     with f2:
         selected_cats = st.multiselect(
-            "Bina Kategorisi Filtresi",
+            "Property Category Filter",
             options=PROPERTY_GROUPS,
             default=PROPERTY_GROUPS
         )
 
     sub_df = df[df["property_group"].isin(selected_cats)].copy()
-    if selected_city != "İkisi (NYC + Chicago)":
+    if selected_city != "Both (NYC + Chicago)":
         sub_df = sub_df[sub_df["city"] == selected_city]
 
     if sub_df.empty:
-        st.warning("Seçilen filtrelerle eşleşen bina bulunamadı.")
+        st.warning("No buildings match the selected filters.")
     else:
         k1, k2, k3, k4 = st.columns(4)
-        k1.metric("Filtrelenen Bina", f"{len(sub_df):,}")
-        k2.metric("Medyan Kapalı Alan", f"{sub_df['gfa_m2'].median():,.0f} m²")
-        k3.metric("Medyan Site EUI", f"{sub_df['site_eui_kwh_m2'].median():.1f} kWh/m²")
-        k4.metric("Yüksek Risk Oranı", f"%{sub_df['high_risk_eui_global'].mean() * 100:.1f}")
+        k1.metric("Filtered Buildings", f"{len(sub_df):,}")
+        k2.metric("Median Floor Area", f"{sub_df['gfa_m2'].median():,.0f} m²")
+        k3.metric("Median Site EUI", f"{sub_df['site_eui_kwh_m2'].median():.1f} kWh/m²")
+        k4.metric("High-Risk Share", f"{sub_df['high_risk_eui_global'].mean() * 100:.1f}%")
 
-        # İnteraktif Harita
-        map_city = "NYC" if selected_city == "İkisi (NYC + Chicago)" else selected_city
-        st.markdown(f"#### 📍 Coğrafi Enerji Yoğunluğu Haritası ({map_city} Örneklemi)")
+        # Interactive Map
+        map_city = "NYC" if selected_city == "Both (NYC + Chicago)" else selected_city
+        st.markdown(f"#### 📍 Spatial Energy Intensity Map ({map_city} Sample)")
         geo_df = sub_df[sub_df["city"] == map_city].dropna(subset=["latitude", "longitude"]).copy()
         geo_df = geo_df[(geo_df["latitude"].between(40.0, 42.5)) & (geo_df["longitude"].between(-88.5, -73.0))]
 
@@ -344,20 +391,21 @@ with tab2:
             st.plotly_chart(plot_city_map(geo_sample, center_lat, center_lon, zoom=10), use_container_width=True)
             pct = (sample_n / len(geo_df)) * 100
             st.caption(
-                f"Hızlı etkileşim için koordinatı geçerli {len(geo_df):,} binadan {sample_n:,} adedi "
-                f"(%{pct:.1f}) haritada gösterilmektedir."
+                f"For responsive rendering, {sample_n:,} of {len(geo_df):,} geocoded buildings "
+                f"({pct:.1f}%) are displayed on the map."
             )
         else:
-            st.info("Seçilen şehir/filtre için geçerli enlem-boylam kaydı bulunamadı.")
+            st.info("No valid latitude/longitude coordinates found for the selected city/filter.")
 
-        # Kategori Boxplot & Yapım Dönemi Trendi
+        # Category Boxplot & Construction Era Trend
         g_col1, g_col2 = st.columns(2)
 
         with g_col1:
             fig_box = px.box(
                 sub_df, y="property_group", x="site_eui_kwh_m2", color="city",
                 color_discrete_map=CITY_COLORS, points=False,
-                title="Kategori Bazlı Site EUI Dağılımı"
+                title="Site EUI Distribution by Property Category",
+                labels={"city": "City"}
             )
             fig_box.add_vline(x=RISK_THRESHOLD, line_dash="dash", line_color="#FF4B4B")
             fig_box.update_layout(xaxis_title="Site EUI (kWh/m²)", yaxis_title="", height=430)
@@ -365,7 +413,7 @@ with tab2:
 
         with g_col2:
             bins = [1800, 1930, 1960, 1980, 2000, 2010, 2025]
-            labels = ["1930 Öncesi", "1930–1959", "1960–1979", "1980–1999", "2000–2009", "2010+"]
+            labels = ["Pre-1930", "1930–1959", "1960–1979", "1980–1999", "2000–2009", "2010+"]
             sub_df["build_era"] = pd.cut(sub_df["year_built"], bins=bins, labels=labels, right=False)
             era_df = (
                 sub_df.groupby(["build_era", "city"], observed=True)["site_eui_kwh_m2"]
@@ -378,24 +426,25 @@ with tab2:
                 era_df, x="build_era", y="site_eui_kwh_m2", color="city",
                 markers=True, color_discrete_map=CITY_COLORS,
                 category_orders={"build_era": labels},
-                title="Yapım Dönemine Göre Medyan Site EUI Trendi"
+                title="Median Site EUI Trend by Construction Era",
+                labels={"city": "City"}
             )
             fig_era.update_xaxes(type="category", categoryorder="array", categoryarray=labels)
-            fig_era.update_layout(xaxis_title="Yapım Dönemi", yaxis_title="Medyan Site EUI (kWh/m²)", height=430)
+            fig_era.update_layout(xaxis_title="Construction Era", yaxis_title="Median Site EUI (kWh/m²)", height=430)
             st.plotly_chart(fig_era, use_container_width=True)
 
         st.download_button(
-            label="📥 Filtrelenen Veri Setini CSV Olarak İndir",
+            label="📥 Download Filtered Dataset as CSV",
             data=sub_df.to_csv(index=False).encode("utf-8"),
-            file_name="filtrelenen_bina_enerji_verisi.csv",
+            file_name="filtered_building_energy_data.csv",
             mime="text/csv"
         )
 
 # ------------------------------------------------------------------------------
-# SEKME 3: MODEL PERFORMANSI, ÖLÇEKLEME VE ÇAPRAZ TRANSFER
+# TAB 3: MODEL PERFORMANCE, SCALING & CROSS-CITY TRANSFER
 # ------------------------------------------------------------------------------
 with tab3:
-    st.subheader("Ölçekleme Etkisi, Şehir İçi Modeller ve Çapraz Şehir Transfer Matrisi")
+    st.subheader("Feature Scaling Impact, Within-City Benchmarks & Cross-City Transfer Matrix")
 
     t_scaling = load_table("01_scaling_impact_svm.csv")
     t_reg = load_table("02_within_city_regression.csv")
@@ -405,16 +454,16 @@ with tab3:
     t_fp = load_table("06_svm_city_fingerprint.csv")
     t_eq = load_table("08_equal_sample_control.csv")
 
-    # 1) Ölçekleme Deneyi
-    st.markdown("#### 1. SVM Üzerinde Ölçekleme Öncesi / Sonrası Etkisi")
+    # 1) Scaling Experiment
+    st.markdown("#### 1. Effect of Feature Scaling on SVM Performance")
     if t_scaling is not None:
         sc_c1, sc_c2 = st.columns([1.4, 1])
         with sc_c1:
             fig_sc = px.bar(
-                t_scaling, x="Model", y="ROC_AUC", color="Ölçekleme", facet_col="Şehir",
+                t_scaling, x="Model", y="ROC_AUC", color="Scaling", facet_col="City",
                 barmode="group", text_auto=".3f",
                 color_discrete_sequence=["#7f7f7f", "#1f77b4", "#2ca02c"],
-                title="Ölçekleme Yönteminin SVM ROC-AUC Skoruna Etkisi"
+                title="Impact of Scaling Method on SVM ROC-AUC Score"
             )
             fig_sc.update_yaxes(range=[0.45, 0.80])
             fig_sc.update_layout(height=380)
@@ -424,26 +473,26 @@ with tab3:
 
     st.divider()
 
-    # 2) Şehir İçi Regresyon ve Sınıflandırma (Grafik + Tablo)
-    st.markdown("#### 2. Şehir İçi Model Kıyaslamaları (Baseline vs. Modeller)")
+    # 2) Within-City Regression & Classification
+    st.markdown("#### 2. Within-City Model Benchmarks (Baseline vs. Models)")
     g_m1, g_m2 = st.columns(2)
     with g_m1:
         if t_reg is not None:
             fig_reg_bar = px.bar(
-                t_reg, x="Model", y="R2", color="Şehir", barmode="group",
+                t_reg, x="Model", y="R2", color="City", barmode="group",
                 text_auto=".3f", color_discrete_map=CITY_COLORS,
-                title="Regresyon Modelleri — R² Kıyaslaması"
+                title="Regression Models — R² Comparison"
             )
-            fig_reg_bar.update_layout(height=340, xaxis_title="", yaxis_title="R² Skoru")
+            fig_reg_bar.update_layout(height=340, xaxis_title="", yaxis_title="R² Score")
             st.plotly_chart(fig_reg_bar, use_container_width=True)
             st.dataframe(t_reg, use_container_width=True, hide_index=True)
 
     with g_m2:
         if t_clf is not None:
             fig_clf_bar = px.bar(
-                t_clf, x="Model", y="ROC_AUC", color="Şehir", barmode="group",
+                t_clf, x="Model", y="ROC_AUC", color="City", barmode="group",
                 text_auto=".3f", color_discrete_map=CITY_COLORS,
-                title="Sınıflandırma Modelleri — ROC-AUC Kıyaslaması"
+                title="Classification Models — ROC-AUC Comparison"
             )
             fig_clf_bar.update_yaxes(range=[0.50, 0.80])
             fig_clf_bar.update_layout(height=340, xaxis_title="", yaxis_title="ROC-AUC")
@@ -452,46 +501,46 @@ with tab3:
 
     st.divider()
 
-    # 3) Çapraz Şehir Transfer Matrisleri (2x2 Isı Haritası)
-    st.markdown("#### 3. Çapraz Şehir Transferi (NYC ↔ Chicago Domain Shift)")
+    # 3) Cross-City Transfer Matrices (2x2 Heatmaps)
+    st.markdown("#### 3. Cross-City Transfer Learning (NYC ↔ Chicago Domain Shift)")
     if t_tr_reg is not None and t_tr_clf is not None:
         hm1, hm2, hm3 = st.columns(3)
 
-        p_rf_reg = t_tr_reg[t_tr_reg["Model"] == "Random Forest"].pivot(index="Eğitim", columns="Test", values="R2")
+        p_rf_reg = t_tr_reg[t_tr_reg["Model"] == "Random Forest"].pivot(index="Train", columns="Test", values="R2")
         with hm1:
             fig_h1 = px.imshow(p_rf_reg, text_auto=".3f", color_continuous_scale="YlGnBu", zmin=-0.05, zmax=0.30)
-            fig_h1.update_layout(title="RF Regresyon — R²", height=320)
+            fig_h1.update_layout(title="RF Regression — R²", height=320)
             st.plotly_chart(fig_h1, use_container_width=True)
 
-        p_svm_clf = t_tr_clf[t_tr_clf["Model"] == "RBF SVC (Tuned)"].pivot(index="Eğitim", columns="Test", values="ROC_AUC")
+        p_svm_clf = t_tr_clf[t_tr_clf["Model"] == "RBF SVC (Tuned)"].pivot(index="Train", columns="Test", values="ROC_AUC")
         with hm2:
             fig_h2 = px.imshow(p_svm_clf, text_auto=".3f", color_continuous_scale="YlOrRd", zmin=0.50, zmax=0.75)
             fig_h2.update_layout(title="RBF SVC — ROC-AUC", height=320)
             st.plotly_chart(fig_h2, use_container_width=True)
 
-        p_rf_clf = t_tr_clf[t_tr_clf["Model"] == "Random Forest"].pivot(index="Eğitim", columns="Test", values="ROC_AUC")
+        p_rf_clf = t_tr_clf[t_tr_clf["Model"] == "Random Forest"].pivot(index="Train", columns="Test", values="ROC_AUC")
         with hm3:
             fig_h3 = px.imshow(p_rf_clf, text_auto=".3f", color_continuous_scale="YlOrRd", zmin=0.50, zmax=0.75)
-            fig_h3.update_layout(title="RF Sınıflandırma — ROC-AUC", height=320)
+            fig_h3.update_layout(title="RF Classification — ROC-AUC", height=320)
             st.plotly_chart(fig_h3, use_container_width=True)
 
-        with st.expander("Tüm Çapraz Aktarım Tablolarını ve Sistematik İklim Sapmasını (Bias) Göster"):
-            st.markdown("**Regresyon Aktarım Matrisi (Negatif Bias = Eksik Tahmin, Pozitif Bias = Fazla Tahmin)**")
+        with st.expander("Show Full Cross-City Transfer Tables & Systematic Climate Bias"):
+            st.markdown("**Regression Transfer Matrix (Negative Bias = Underprediction, Positive Bias = Overprediction)**")
             st.dataframe(t_tr_reg, use_container_width=True, hide_index=True)
-            st.markdown("**Sınıflandırma Aktarım Matrisi**")
+            st.markdown("**Classification Transfer Matrix**")
             st.dataframe(t_tr_clf, use_container_width=True, hide_index=True)
 
     st.divider()
 
-    # 4) Eşit Örneklem Kontrol Deneyi (NYC 1,984 vs. Chicago 1,984)
-    st.markdown("#### 4. Eşit Örneklem Kontrol Deneyi (Veri Hacmi vs. Yapısal Çeşitlilik)")
+    # 4) Equal Sample Size Control Experiment (NYC 1,984 vs. Chicago 1,984)
+    st.markdown("#### 4. Equal Sample Size Control Experiment (Data Volume vs. Structural Diversity)")
     if t_eq is not None:
         eq_c1, eq_c2 = st.columns([1.3, 1])
         with eq_c1:
             fig_eq = px.bar(
-                t_eq, x="Eğitim_Grubu", y="RF_ROC_AUC", color="Test_Şehri",
+                t_eq, x="Training Group", y="RF_ROC_AUC", color="Test City",
                 barmode="group", text_auto=".3f", color_discrete_map=CITY_COLORS,
-                title="Eğitim Boyutu Eşitlendiğinde (N = 1.984) Random Forest ROC-AUC Performansı"
+                title="Random Forest ROC-AUC Under Matched Training Sizes (N = 1,984)"
             )
             fig_eq.update_yaxes(range=[0.50, 0.78])
             fig_eq.update_layout(height=350, xaxis_title="", yaxis_title="ROC-AUC")
@@ -499,24 +548,24 @@ with tab3:
         with eq_c2:
             st.dataframe(t_eq, use_container_width=True, hide_index=True)
             st.caption(
-                "NYC eğitim seti Chicago ile birebir aynı boyuta (N = 1.984) indirildiğinde dahi "
-                "NYC → Chicago transferi (RF AUC: 0,660), Chicago → NYC transferini (0,568) açık ara "
-                "geçmektedir. Bu bulgu, çapraz aktarım asimetrisinin yalnızca veri hacminden değil, "
-                "NYC'nin daha yüksek yapı stoğu çeşitliliğinden kaynaklandığını kanıtlar."
+                "Even when the NYC training set is downsampled to match Chicago's exact size (N = 1,984), "
+                "NYC → Chicago transfer (RF AUC: 0.660) still substantially outperforms Chicago → NYC "
+                "transfer (0.568). This confirms that transfer asymmetry is driven not merely by sample "
+                "volume, but by NYC's broader building-stock diversity."
             )
 
     st.divider()
 
-    # 5) SVM Şehir Parmak İzi
-    st.markdown("#### 5. SVM Şehir Parmak İzi Analizi (NYC = 0 vs. Chicago = 1)")
+    # 5) SVM City Fingerprint Analysis
+    st.markdown("#### 5. SVM City Fingerprint Analysis (NYC = 0 vs. Chicago = 1)")
     fp_c1, fp_c2 = st.columns([1, 1.5])
     with fp_c1:
         if t_fp is not None:
             st.dataframe(t_fp, use_container_width=True, hide_index=True)
             st.caption(
-                "Fiziksel özelliklere Site EUI eklendiğinde RBF SVC'nin ROC-AUC skoru "
-                "0,8173'ten 0,8413'e yükselmektedir. 1:1 dengeli kontrol deneyinde (Senaryo C) "
-                "ise Chicago F1 skoru 0,3222'den 0,7899'a çıkarak yapısal ayrışmayı doğrulamaktadır."
+                "Adding Site EUI to physical attributes raises RBF SVC ROC-AUC from 0.8173 to 0.8413. "
+                "In the 1:1 balanced control experiment (Scenario C), Chicago F1 jumps from 0.3222 to "
+                "0.7899, confirming genuine structural and energetic separability between the two cities."
             )
     with fp_c2:
         fp_img = os.path.join(FIGURES_DIR, "13_svm_city_fingerprint.png")
@@ -524,48 +573,48 @@ with tab3:
             st.image(fp_img, use_container_width=True)
 
 # ------------------------------------------------------------------------------
-# SEKME 4: SHAP YORUMLAMA VE BELEDİYE POLİTİKA ÖNERİLERİ
+# TAB 4: SHAP EXPLAINABILITY & MUNICIPAL POLICY INSIGHTS
 # ------------------------------------------------------------------------------
 with tab4:
-    st.subheader("SHAP Açıklanabilir Yapay Zeka (XAI) ve Belediye Dönüşüm Öncelikleri")
+    st.subheader("SHAP Explainable AI (XAI) & Municipal Retrofit Priorities")
 
     t_shap = load_table("07_shap_importance_nyc_vs_chicago.csv")
     shap_lookup = {}
     if t_shap is not None:
-        t_shap = t_shap.rename(columns={t_shap.columns[0]: "Özellik"})
+        t_shap = t_shap.rename(columns={t_shap.columns[0]: "Feature"})
         for _, r in t_shap.iterrows():
-            shap_lookup[r["Özellik"]] = (float(r["NYC"]), float(r["Chicago"]))
+            shap_lookup[r["Feature"]] = (float(r["NYC"]), float(r["Chicago"]))
 
-        t_shap["Ortalama"] = t_shap[["NYC", "Chicago"]].mean(axis=1)
+        t_shap["Average"] = t_shap[["NYC", "Chicago"]].mean(axis=1)
         t_shap_long = (
-            t_shap.sort_values("Ortalama", ascending=True)
+            t_shap.sort_values("Average", ascending=True)
             .tail(10)
-            .melt(id_vars="Özellik", value_vars=["NYC", "Chicago"], var_name="Şehir", value_name="SHAP_kWh_m2")
+            .melt(id_vars="Feature", value_vars=["NYC", "Chicago"], var_name="City", value_name="SHAP_kWh_m2")
         )
 
         fig_shap = px.bar(
-            t_shap_long, y="Özellik", x="SHAP_kWh_m2", color="Şehir",
+            t_shap_long, y="Feature", x="SHAP_kWh_m2", color="City",
             barmode="group", orientation="h", color_discrete_map=CITY_COLORS,
-            title="NYC vs. Chicago — En Baskın Enerji Yoğunluğu Sürücüleri (Ortalama |SHAP| kWh/m²)"
+            title="NYC vs. Chicago — Top Site EUI Drivers (Mean |SHAP| in kWh/m²)"
         )
-        fig_shap.update_layout(xaxis_title="Ortalama |SHAP Değeri| (kWh/m²)", yaxis_title="", height=450)
+        fig_shap.update_layout(xaxis_title="Mean |SHAP Value| (kWh/m²)", yaxis_title="", height=450)
         st.plotly_chart(fig_shap, use_container_width=True)
 
-    # Beeswarm Görselleri
-    st.markdown("#### Şehir Bazlı SHAP Beeswarm Dağılımları")
+    # Beeswarm Plots
+    st.markdown("#### City-Specific SHAP Beeswarm Distributions")
     b1, b2 = st.columns(2)
     nyc_bee = os.path.join(FIGURES_DIR, "14_shap_beeswarm_nyc.png")
     chi_bee = os.path.join(FIGURES_DIR, "14_shap_beeswarm_chicago.png")
 
     with b1:
         if os.path.exists(nyc_bee):
-            st.image(nyc_bee, caption="NYC — Özellik Değerlerinin Site EUI Tahminine Yönü", use_container_width=True)
+            st.image(nyc_bee, caption="NYC — Directional Impact of Features on Predicted Site EUI", use_container_width=True)
     with b2:
         if os.path.exists(chi_bee):
-            st.image(chi_bee, caption="Chicago — Özellik Değerlerinin Site EUI Tahminine Yönü", use_container_width=True)
+            st.image(chi_bee, caption="Chicago — Directional Impact of Features on Predicted Site EUI", use_container_width=True)
 
     st.divider()
-    st.markdown("#### 🏛️ Veriye Dayalı Kentsel Enerji Politikası Çıkarımları")
+    st.markdown("#### 🏛️ Data-Driven Urban Energy Policy Implications")
 
     def get_val(feat, city_idx):
         return shap_lookup.get(feat, (0.0, 0.0))[city_idx]
@@ -573,25 +622,29 @@ with tab4:
     p_col1, p_col2 = st.columns(2)
     with p_col1:
         st.info(
-            "**🗽 New York City (NYC) Öncelikleri**\n"
-            f"- **Eski Konut Stoğu (`Multifamily Housing`):** Stoğun büyük bölümünü oluşturan yaşlı binalarda "
-            f"`building_age` ({get_val('building_age', 0):.2f} kWh/m²) ve konut sınıfı ({get_val('Tip: Multifamily Housing', 0):.2f} kWh/m²) en kritik hedeflerdir.\n"
-            f"- **Bina Ölçeği ve Depo/Okul Stoğu:** `log_gfa_m2` ({get_val('log_gfa_m2', 0):.2f} kWh/m²) ve kategori etkileri "
-            "nedeniyle ısıtma/yalıtım modernizasyonu toplam şehir emisyonunda en büyük kaldıraçtır."
+            "**🗽 New York City (NYC) Priorities**\n"
+            f"- **Aging Residential Stock (`Multifamily Housing`):** Across NYC's dominant older building stock, "
+            f"`building_age` ({get_val('building_age', 0):.2f} kWh/m²) and multifamily classification "
+            f"({get_val('Type: Multifamily Housing', 0):.2f} kWh/m²) represent the highest-leverage targets.\n"
+            f"- **Building Scale & Heating Envelope:** Given the impact of `log_gfa_m2` "
+            f"({get_val('log_gfa_m2', 0):.2f} kWh/m²) and property mix, boiler modernization and envelope "
+            "insulation offer the largest city-wide emissions reduction."
         )
     with p_col2:
         st.error(
-            "**🌬️ Chicago Öncelikleri**\n"
-            f"- **Ticari Gıda & Sağlık Tesisleri:** `Retail & Food` ({get_val('Tip: Retail & Food', 1):.2f} kWh/m²), "
-            f"`Healthcare & Lab` ({get_val('Tip: Healthcare & Lab', 1):.2f} kWh/m²) ve `Hotel` ({get_val('Tip: Hotel', 1):.2f} kWh/m²) birim enerji riskini sürüklemektedir.\n"
-            f"- **İklim ve Orta Yaşlı Büyük Stok (1960–1979):** Daha sert kış iklimi ve büyük bina ölçeği (`log_gfa_m2`: {get_val('log_gfa_m2', 1):.2f} kWh/m²) "
-            "nedeniyle ticari tesislerde HVAC ve atık ısı geri kazanımı önceliklendirilmelidir."
+            "**🌬️ Chicago Priorities**\n"
+            f"- **Commercial Food & Healthcare Facilities:** `Retail & Food` ({get_val('Type: Retail & Food', 1):.2f} kWh/m²), "
+            f"`Healthcare & Lab` ({get_val('Type: Healthcare & Lab', 1):.2f} kWh/m²), and `Hotel` "
+            f"({get_val('Type: Hotel', 1):.2f} kWh/m²) dominate unit energy intensity risk.\n"
+            f"- **Harsh Winter Climate & Mid-Century Large Stock (1960–1979):** Combining colder heating loads "
+            f"with large floorplate sensitivity (`log_gfa_m2`: {get_val('log_gfa_m2', 1):.2f} kWh/m²), "
+            "commercial HVAC optimization and waste-heat recovery should be prioritized."
         )
 
     if t_shap is not None:
         st.download_button(
-            label="📥 SHAP Önem Tablosunu CSV Olarak İndir",
+            label="📥 Download SHAP Importance Table as CSV",
             data=t_shap.to_csv(index=False).encode("utf-8"),
-            file_name="shap_onem_tablosu.csv",
+            file_name="shap_importance_table.csv",
             mime="text/csv"
         )

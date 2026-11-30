@@ -48,7 +48,7 @@ except ImportError:
     HAS_SHAP = False
 
 # ==============================================================================
-# SABİTLER VE KLASÖRLER
+# CONSTANTS & DIRECTORIES
 # ==============================================================================
 DATA_PATH = "data/processed/nyc_chicago_clean.csv"
 MODELS_DIR = "models"
@@ -80,7 +80,7 @@ def make_preprocessor(scaler=None):
 
 def get_feature_names(fitted_preprocessor):
     ohe = fitted_preprocessor.named_transformers_["cat"]
-    cat_names = [f"Tip: {c}" for c in ohe.categories_[0]]
+    cat_names = [f"Type: {c}" for c in ohe.categories_[0]]
     return NUM_COLS + cat_names
 
 
@@ -109,7 +109,7 @@ def score_from_model(model, X):
 
 
 def main():
-    print("1/7 Veri yükleniyor...")
+    print("1/7 Loading dataset...")
     df = pd.read_csv(DATA_PATH)
     splits = {}
     for city in ["NYC", "Chicago"]:
@@ -128,12 +128,12 @@ def main():
         }
 
     # --------------------------------------------------------------------------
-    # 1) SVM ÖLÇEKLEME ETKİSİ DENEYİ
+    # 1) SVM FEATURE SCALING IMPACT EXPERIMENT
     # --------------------------------------------------------------------------
-    print("2/7 SVM ölçekleme deneyi çalıştırılıyor...")
+    print("2/7 Running SVM scaling impact experiment...")
     scaling_rows = []
     scalers = [
-        ("Ölçeksiz (Ham)", None),
+        ("Unscaled (Raw)", None),
         ("StandardScaler", StandardScaler()),
         ("RobustScaler", RobustScaler()),
     ]
@@ -158,9 +158,9 @@ def main():
                 scores = score_from_model(pipe, sp["X_te"])
                 metrics = eval_clf(sp["y_clf_te"], preds, scores)
                 scaling_rows.append({
-                    "Şehir": city,
+                    "City": city,
                     "Model": m_name,
-                    "Ölçekleme": sc_name,
+                    "Scaling": sc_name,
                     "F1_Score": metrics["F1_Score"],
                     "ROC_AUC": metrics["ROC_AUC"],
                 })
@@ -169,9 +169,9 @@ def main():
     )
 
     # --------------------------------------------------------------------------
-    # 2) ŞEHİR İÇİ REGRESYON VE SINIFLANDIRMA MODELLERİ
+    # 2) WITHIN-CITY REGRESSION & CLASSIFICATION MODELS
     # --------------------------------------------------------------------------
-    print("3/7 Şehir içi regresyon ve sınıflandırma modelleri eğitiliyor...")
+    print("3/7 Training within-city regression and classification models...")
     reg_rows, clf_rows = [], []
     trained_reg, trained_clf = {"NYC": {}, "Chicago": {}}, {"NYC": {}, "Chicago": {}}
 
@@ -185,8 +185,8 @@ def main():
             else HistGradientBoostingRegressor(max_iter=250, learning_rate=0.05, random_state=SEED)
         )
         reg_models = [
-            ("Medyan Baseline", DummyRegressor(strategy="median"), None, False),
-            ("Ridge Regresyon", Ridge(alpha=1.0), StandardScaler(), False),
+            ("Median Baseline", DummyRegressor(strategy="median"), None, False),
+            ("Ridge Regression", Ridge(alpha=1.0), StandardScaler(), False),
             ("Linear SVR", LinearSVR(C=1.0, random_state=SEED, max_iter=5000), StandardScaler(), False),
             ("RBF SVR", SVR(kernel="rbf", C=10.0, epsilon=5.0), StandardScaler(), n_tr > 10000),
             ("Random Forest", RandomForestRegressor(n_estimators=250, min_samples_leaf=5, n_jobs=-1, random_state=SEED), None, False),
@@ -200,7 +200,7 @@ def main():
                 set_label = "Subsample (10000)"
             else:
                 X_fit, y_fit = sp["X_tr"], sp["y_reg_tr"]
-                set_label = f"Tam ({n_tr})"
+                set_label = f"Full ({n_tr})"
 
             pipe = Pipeline([("prep", make_preprocessor(sc)), ("reg", est)])
             pipe.fit(X_fit, y_fit)
@@ -208,13 +208,13 @@ def main():
             preds = pipe.predict(sp["X_te"])
             m = eval_reg(sp["y_reg_te"], preds)
             reg_rows.append({
-                "Şehir": city,
+                "City": city,
                 "Model": m_name,
-                "Eğitim_Seti": set_label,
+                "Training_Set": set_label,
                 "R2": m["R2"],
                 "RMSE_kWh_m2": m["RMSE_kWh_m2"],
                 "MAE_kWh_m2": m["MAE_kWh_m2"],
-                "Süre_sn": elapsed,
+                "Time_sec": elapsed,
             })
             trained_reg[city][m_name] = pipe
 
@@ -224,7 +224,7 @@ def main():
             else HistGradientBoostingClassifier(max_iter=250, learning_rate=0.05, class_weight="balanced", random_state=SEED)
         )
         clf_models = [
-            ("Lojistik Regresyon", LogisticRegression(class_weight="balanced", max_iter=1000), StandardScaler(), False),
+            ("Logistic Regression", LogisticRegression(class_weight="balanced", max_iter=1000), StandardScaler(), False),
             ("Linear SVC", LinearSVC(class_weight="balanced", random_state=SEED, max_iter=3000), StandardScaler(), False),
             ("RBF SVC (Tuned)", SVC(kernel="rbf", C=2.0, gamma="scale", class_weight="balanced", probability=True, random_state=SEED), RobustScaler(), n_tr > 12000),
             ("Random Forest", RandomForestClassifier(n_estimators=250, min_samples_leaf=5, class_weight="balanced", n_jobs=-1, random_state=SEED), None, False),
@@ -248,27 +248,27 @@ def main():
             scores = score_from_model(pipe, sp["X_te"])
             m = eval_clf(sp["y_clf_te"], preds, scores)
             clf_rows.append({
-                "Şehir": city,
+                "City": city,
                 "Model": m_name,
                 **m,
-                "Süre_sn": elapsed,
+                "Time_sec": elapsed,
             })
             trained_clf[city][m_name] = pipe
 
     pd.DataFrame(reg_rows).to_csv(os.path.join(TABLES_DIR, "02_within_city_regression.csv"), index=False)
     pd.DataFrame(clf_rows).to_csv(os.path.join(TABLES_DIR, "03_within_city_classification.csv"), index=False)
 
-    joblib.dump(trained_reg["NYC"]["Random Forest"], os.path.join(MODELS_DIR, "nyc_rf_reg.joblib"))
-    joblib.dump(trained_clf["NYC"]["Random Forest"], os.path.join(MODELS_DIR, "nyc_rf_clf.joblib"))
-    joblib.dump(trained_clf["NYC"]["RBF SVC (Tuned)"], os.path.join(MODELS_DIR, "nyc_rbf_svc.joblib"))
-    joblib.dump(trained_reg["Chicago"]["Random Forest"], os.path.join(MODELS_DIR, "chicago_rf_reg.joblib"))
-    joblib.dump(trained_clf["Chicago"]["Random Forest"], os.path.join(MODELS_DIR, "chicago_rf_clf.joblib"))
-    joblib.dump(trained_clf["Chicago"]["RBF SVC (Tuned)"], os.path.join(MODELS_DIR, "chicago_rbf_svc.joblib"))
+    joblib.dump(trained_reg["NYC"]["Random Forest"], os.path.join(MODELS_DIR, "nyc_rf_reg.joblib"), compress=3)
+    joblib.dump(trained_clf["NYC"]["Random Forest"], os.path.join(MODELS_DIR, "nyc_rf_clf.joblib"), compress=3)
+    joblib.dump(trained_clf["NYC"]["RBF SVC (Tuned)"], os.path.join(MODELS_DIR, "nyc_rbf_svc.joblib"), compress=3)
+    joblib.dump(trained_reg["Chicago"]["Random Forest"], os.path.join(MODELS_DIR, "chicago_rf_reg.joblib"), compress=3)
+    joblib.dump(trained_clf["Chicago"]["Random Forest"], os.path.join(MODELS_DIR, "chicago_rf_clf.joblib"), compress=3)
+    joblib.dump(trained_clf["Chicago"]["RBF SVC (Tuned)"], os.path.join(MODELS_DIR, "chicago_rbf_svc.joblib"), compress=3)
 
     # --------------------------------------------------------------------------
-    # 3) ÇAPRAZ ŞEHİR TRANSFER MATRİSİ (NYC <-> CHICAGO)
+    # 3) CROSS-CITY TRANSFER MATRICES (NYC <-> CHICAGO)
     # --------------------------------------------------------------------------
-    print("4/7 Çapraz şehir transfer matrisleri hesaplanıyor...")
+    print("4/7 Computing cross-city transfer matrices...")
     tr_reg_rows, tr_clf_rows = [], []
     for train_city in ["NYC", "Chicago"]:
         for test_city in ["NYC", "Chicago"]:
@@ -276,25 +276,25 @@ def main():
             y_reg_te = splits[test_city]["y_reg_te"]
             y_clf_te = splits[test_city]["y_clf_te"]
 
-            for m_name in ["Ridge Regresyon", "Random Forest"]:
+            for m_name in ["Ridge Regression", "Random Forest"]:
                 model = trained_reg[train_city][m_name]
                 m = eval_reg(y_reg_te, model.predict(X_te))
-                tr_reg_rows.append({"Model": m_name, "Eğitim": train_city, "Test": test_city, **m})
+                tr_reg_rows.append({"Model": m_name, "Train": train_city, "Test": test_city, **m})
 
             for m_name in ["RBF SVC (Tuned)", "Random Forest"]:
                 model = trained_clf[train_city][m_name]
                 preds = model.predict(X_te)
                 scores = score_from_model(model, X_te)
                 m = eval_clf(y_clf_te, preds, scores)
-                tr_clf_rows.append({"Model": m_name, "Eğitim": train_city, "Test": test_city, **m})
+                tr_clf_rows.append({"Model": m_name, "Train": train_city, "Test": test_city, **m})
 
     pd.DataFrame(tr_reg_rows).to_csv(os.path.join(TABLES_DIR, "04_cross_city_regression.csv"), index=False)
     pd.DataFrame(tr_clf_rows).to_csv(os.path.join(TABLES_DIR, "05_cross_city_classification.csv"), index=False)
 
     # --------------------------------------------------------------------------
-    # 4) EŞİT ÖRNEKLEM KONTROL DENEYİ (NYC 1,984 vs. CHICAGO 1,984)
+    # 4) EQUAL SAMPLE SIZE CONTROL EXPERIMENT (NYC 1,984 vs. CHICAGO 1,984)
     # --------------------------------------------------------------------------
-    print("5/7 Eşit örneklem kontrol deneyi (NYC 1,984 vs. Chicago 1,984) çalıştırılıyor...")
+    print("5/7 Running equal sample size control experiment (NYC 1,984 vs. Chicago 1,984)...")
     chi_n_tr = len(splits["Chicago"]["X_tr"])
     X_nyc_eq, _, y_reg_nyc_eq, _, y_clf_nyc_eq, _ = train_test_split(
         splits["NYC"]["X_tr"],
@@ -321,9 +321,9 @@ def main():
     ]).fit(X_nyc_eq, y_clf_nyc_eq)
 
     eq_groups = [
-        ("NYC (Tam)", len(splits["NYC"]["X_tr"]), trained_reg["NYC"]["Random Forest"], trained_clf["NYC"]["Random Forest"], trained_clf["NYC"]["RBF SVC (Tuned)"]),
-        ("NYC (Eşitlenmiş)", chi_n_tr, nyc_eq_rf_reg, nyc_eq_rf_clf, nyc_eq_rbf_svc),
-        ("Chicago (Tam)", chi_n_tr, trained_reg["Chicago"]["Random Forest"], trained_clf["Chicago"]["Random Forest"], trained_clf["Chicago"]["RBF SVC (Tuned)"]),
+        ("NYC (Full)", len(splits["NYC"]["X_tr"]), trained_reg["NYC"]["Random Forest"], trained_clf["NYC"]["Random Forest"], trained_clf["NYC"]["RBF SVC (Tuned)"]),
+        ("NYC (Matched)", chi_n_tr, nyc_eq_rf_reg, nyc_eq_rf_clf, nyc_eq_rbf_svc),
+        ("Chicago (Full)", chi_n_tr, trained_reg["Chicago"]["Random Forest"], trained_clf["Chicago"]["Random Forest"], trained_clf["Chicago"]["RBF SVC (Tuned)"]),
     ]
 
     eq_rows = []
@@ -337,9 +337,9 @@ def main():
             rf_auc = eval_clf(y_clf_te, m_rf_clf.predict(X_te), score_from_model(m_rf_clf, X_te))["ROC_AUC"]
             svc_auc = eval_clf(y_clf_te, m_svc.predict(X_te), score_from_model(m_svc, X_te))["ROC_AUC"]
             eq_rows.append({
-                "Eğitim_Grubu": g_label,
-                "Eğitim_N": n_fit,
-                "Test_Şehri": test_city,
+                "Training Group": g_label,
+                "Train N": n_fit,
+                "Test City": test_city,
                 "RF_R2": r2_val,
                 "RF_ROC_AUC": rf_auc,
                 "RBF_SVC_ROC_AUC": svc_auc,
@@ -349,17 +349,17 @@ def main():
     eq_df.to_csv(os.path.join(TABLES_DIR, "08_equal_sample_control.csv"), index=False)
 
     # --------------------------------------------------------------------------
-    # 5) SVM ŞEHİR PARMAK İZİ ANALİZİ (DENGESİZ + 1:1 DENGELİ KONTROL)
+    # 5) SVM CITY FINGERPRINT ANALYSIS (IMBALANCED + 1:1 BALANCED CONTROL)
     # --------------------------------------------------------------------------
-    print("6/7 SVM şehir parmak izi analizi çalıştırılıyor...")
+    print("6/7 Running SVM city fingerprint analysis...")
     y_city = (df["city"] == "Chicago").astype(int)
     idx_tr, idx_te = train_test_split(df.index, test_size=0.2, random_state=SEED, stratify=y_city)
 
     fp_rows = []
     scenarios = [
-        ("A: Yalnızca Fiziksel", NUM_COLS, False),
-        ("B: Fiziksel + Site EUI", NUM_COLS + [TARGET_REG], False),
-        ("C: Dengeli 1:1 (Fiziksel + EUI)", NUM_COLS + [TARGET_REG], True),
+        ("A: Physical Only", NUM_COLS, False),
+        ("B: Physical + Site EUI", NUM_COLS + [TARGET_REG], False),
+        ("C: Balanced 1:1 (Physical + EUI)", NUM_COLS + [TARGET_REG], True),
     ]
 
     last_lin_pipe, last_rbf_preds, last_y_te = None, None, None
@@ -394,7 +394,7 @@ def main():
         p_lin = lin_pipe.predict(X_te_fp)
         s_lin = lin_pipe.decision_function(X_te_fp)
         fp_rows.append({
-            "Senaryo": sc_label,
+            "Scenario": sc_label,
             "Model": "Linear SVC",
             "Balanced_Acc": round(float(balanced_accuracy_score(y_te_fp, p_lin)), 4),
             "Chicago_F1": round(float(f1_score(y_te_fp, p_lin)), 4),
@@ -416,7 +416,7 @@ def main():
         p_rbf = rbf_pipe.predict(X_te_fp)
         s_rbf = rbf_pipe.decision_function(X_te_fp)
         fp_rows.append({
-            "Senaryo": sc_label,
+            "Scenario": sc_label,
             "Model": "RBF SVC",
             "Balanced_Acc": round(float(balanced_accuracy_score(y_te_fp, p_rbf)), 4),
             "Chicago_F1": round(float(f1_score(y_te_fp, p_rbf)), 4),
@@ -432,25 +432,25 @@ def main():
 
     if last_lin_pipe is not None:
         ohe = last_lin_pipe.named_steps["prep"].named_transformers_["cat"]
-        feat_names = NUM_COLS + [TARGET_REG] + [f"Tip: {c}" for c in ohe.categories_[0]]
+        feat_names = NUM_COLS + [TARGET_REG] + [f"Type: {c}" for c in ohe.categories_[0]]
         coefs = last_lin_pipe.named_steps["clf"].coef_[0]
-        coef_df = pd.DataFrame({"Özellik": feat_names, "w": coefs}).sort_values("w")
+        coef_df = pd.DataFrame({"Feature": feat_names, "w": coefs}).sort_values("w")
 
         fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5))
         colors = ["#d62728" if v > 0 else "#1f77b4" for v in coef_df["w"]]
-        ax1.barh(coef_df["Özellik"], coef_df["w"], color=colors)
+        ax1.barh(coef_df["Feature"], coef_df["w"], color=colors)
         ax1.axvline(0, color="black", linewidth=0.8)
-        ax1.set_title("SVM Şehir Parmak İzi — Linear SVC Ağırlıkları\n(Mavi = NYC | Kırmızı = Chicago)")
-        ax1.set_xlabel("Karar Sınırı Katsayısı (w)")
+        ax1.set_title("SVM City Fingerprint — Linear SVC Weights\n(Blue = NYC | Red = Chicago)")
+        ax1.set_xlabel("Decision Boundary Coefficient (w)")
         ax1.grid(axis="x", alpha=0.3)
 
         cm = confusion_matrix(last_y_te, last_rbf_preds)
         ax2.imshow(cm, cmap="OrRd")
         ax2.set_xticks([0, 1])
         ax2.set_yticks([0, 1])
-        ax2.set_xticklabels(["Tahmin: NYC", "Tahmin: Chicago"])
-        ax2.set_yticklabels(["Gerçek: NYC", "Gerçek: Chicago"])
-        ax2.set_title("RBF SVC Şehir Parmak İzi Karmaşıklık Matrisi (Senaryo B)")
+        ax2.set_xticklabels(["Predicted: NYC", "Predicted: Chicago"])
+        ax2.set_yticklabels(["Actual: NYC", "Actual: Chicago"])
+        ax2.set_title("RBF SVC City Fingerprint Confusion Matrix (Scenario B)")
         for i in range(2):
             for j in range(2):
                 ax2.text(j, i, f"{cm[i, j]}", ha="center", va="center",
@@ -461,9 +461,9 @@ def main():
         plt.close(fig)
 
     # --------------------------------------------------------------------------
-    # 6) SHAP AÇIKLANABİLİRLİK (XAI)
+    # 6) SHAP EXPLAINABILITY (XAI)
     # --------------------------------------------------------------------------
-    print("7/7 SHAP analizleri hesaplanıyor...")
+    print("7/7 Computing SHAP explainability analyses...")
     if HAS_SHAP:
         shap_means = {}
         for city, fname in [("NYC", "14_shap_beeswarm_nyc.png"), ("Chicago", "14_shap_beeswarm_chicago.png")]:
@@ -483,7 +483,7 @@ def main():
 
             plt.figure(figsize=(8, 5))
             shap.summary_plot(shap_vals, X_trans, feature_names=f_names, show=False, max_display=10)
-            plt.title(f"{city} — SHAP Özellik Etkileri (Site EUI kWh/m² Tahmini)")
+            plt.title(f"{city} — SHAP Feature Impacts (Predicted Site EUI kWh/m²)")
             plt.tight_layout()
             plt.savefig(os.path.join(FIGURES_DIR, fname), dpi=150, bbox_inches="tight")
             plt.close()
@@ -491,9 +491,9 @@ def main():
         shap_df = pd.DataFrame(shap_means).fillna(0.0).round(2)
         shap_df.to_csv(os.path.join(TABLES_DIR, "07_shap_importance_nyc_vs_chicago.csv"))
 
-    print("\n--- EŞİT ÖRNEKLEM KONTROL DENEYİ SONUÇLARI ---")
+    print("\n--- EQUAL SAMPLE SIZE CONTROL EXPERIMENT RESULTS ---")
     print(eq_df.to_string(index=False))
-    print("\nTAMAMLANDI!")
+    print("\nCOMPLETED!")
 
 
 if __name__ == "__main__":
