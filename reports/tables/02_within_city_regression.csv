@@ -1,13 +1,13 @@
-City,Model,Training_Set,R2,RMSE_kWh_m2,MAE_kWh_m2,Time_sec
-NYC,Median Baseline,Full (22947),-0.0089,121.29,83.92,0.01
-NYC,Ridge Regression,Full (22947),0.0905,115.15,80.03,0.02
-NYC,Linear SVR,Full (22947),0.037,118.5,79.64,0.02
-NYC,RBF SVR,Subsample (10000),0.0638,116.83,77.16,2.11
-NYC,Random Forest,Full (22947),0.0856,115.46,78.58,0.81
-NYC,LightGBM,Full (22947),0.1286,112.72,76.27,0.14
-Chicago,Median Baseline,Full (1984),-0.039,106.14,73.28,0.0
-Chicago,Ridge Regression,Full (1984),0.2473,90.34,67.81,0.01
-Chicago,Linear SVR,Full (1984),-0.0261,105.49,71.08,0.01
-Chicago,RBF SVR,Full (1984),0.1783,94.4,66.22,0.1
-Chicago,Random Forest,Full (1984),0.1944,93.47,68.08,0.21
-Chicago,LightGBM,Full (1984),0.2008,93.09,69.25,0.08
+Şehir,Model,Eğitim_Seti,R2,RMSE_kWh_m2,MAE_kWh_m2,Süre_sn
+NYC,Medyan Baseline,Tam (22947),-0.0089,121.29,83.92,0.09
+NYC,Ridge Regresyon,Tam (22947),0.0905,115.15,80.03,0.12
+NYC,Linear SVR,Tam (22947),0.0606,117.04,79.27,0.62
+NYC,RBF SVR,Subsample (10000),0.0773,115.99,76.66,59.74
+NYC,Random Forest,Tam (22947),0.1349,112.31,76.74,13.27
+NYC,LightGBM,Tam (22947),0.138,112.11,76.72,0.47
+Chicago,Medyan Baseline,Tam (1984),-0.039,106.14,73.28,0.02
+Chicago,Ridge Regresyon,Tam (1984),0.2473,90.34,67.81,0.02
+Chicago,Linear SVR,Tam (1984),0.2084,92.65,66.74,0.02
+Chicago,RBF SVR,Tam (1984),0.2462,90.41,65.74,0.51
+Chicago,Random Forest,Tam (1984),0.2962,87.36,66.1,0.97
+Chicago,LightGBM,Tam (1984),0.2404,90.76,67.84,0.08

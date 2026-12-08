@@ -1,9 +1,13 @@
-Model,Train,Test,R2,RMSE_kWh_m2,MAE_kWh_m2,Bias_kWh_m2
-Ridge Regression,NYC,NYC,0.0905,115.15,80.03,-0.13
-Random Forest,NYC,NYC,0.0856,115.46,78.58,0.17
-Ridge Regression,NYC,Chicago,0.1601,95.44,67.64,-21.34
-Random Forest,NYC,Chicago,0.1829,94.13,69.17,-15.14
-Ridge Regression,Chicago,NYC,-0.0574,124.17,89.77,28.18
-Random Forest,Chicago,NYC,-0.0387,123.06,89.03,25.09
-Ridge Regression,Chicago,Chicago,0.2473,90.34,67.81,4.38
-Random Forest,Chicago,Chicago,0.1944,93.47,68.08,5.67
+Model,Eğitim,Test,Senaryo,R2,RMSE,MAE,Ort_Sapma_Bias
+Ridge,NYC,NYC,Şehir İçi,0.0905,115.15,80.03,-0.13
+Ridge,NYC,Chicago,Çapraz Aktarım,0.1601,95.44,67.64,-21.34
+RBF SVR,NYC,NYC,Şehir İçi,0.0773,115.99,76.66,-11.36
+RBF SVR,NYC,Chicago,Çapraz Aktarım,0.0568,101.13,70.05,-36.4
+Random Forest,NYC,NYC,Şehir İçi,0.1349,112.31,76.05,0.08
+Random Forest,NYC,Chicago,Çapraz Aktarım,0.2268,91.57,66.47,-17.82
+Ridge,Chicago,NYC,Çapraz Aktarım,-0.0574,124.17,89.77,28.18
+Ridge,Chicago,Chicago,Şehir İçi,0.2473,90.34,67.81,4.38
+RBF SVR,Chicago,NYC,Çapraz Aktarım,0.0044,120.48,85.55,19.64
+RBF SVR,Chicago,Chicago,Şehir İçi,0.2462,90.41,65.74,-9.24
+Random Forest,Chicago,NYC,Çapraz Aktarım,-0.0195,121.92,87.9,23.87
+Random Forest,Chicago,Chicago,Şehir İçi,0.2696,89.0,66.06,5.47

@@ -1,9 +1,13 @@
-Model,Train,Test,F1_Score,Precision,Recall,ROC_AUC
-RBF SVC (Tuned),NYC,NYC,0.4677,0.3604,0.6662,0.6822
-Random Forest,NYC,NYC,0.4562,0.3714,0.5912,0.6859
-RBF SVC (Tuned),NYC,Chicago,0.4876,0.4726,0.5036,0.7132
-Random Forest,NYC,Chicago,0.5102,0.4777,0.5474,0.6938
-RBF SVC (Tuned),Chicago,NYC,0.4296,0.304,0.7321,0.6032
-Random Forest,Chicago,NYC,0.3626,0.2865,0.4937,0.5677
-RBF SVC (Tuned),Chicago,Chicago,0.5045,0.425,0.6204,0.7113
-Random Forest,Chicago,Chicago,0.5061,0.4346,0.6058,0.7138
+Model,Eğitim,Test,Senaryo,F1_Score,Precision,Recall,ROC_AUC
+Linear SVC,NYC,NYC,Şehir İçi,0.4444,0.3322,0.6711,0.6482
+Linear SVC,NYC,Chicago,Çapraz Aktarım,0.4599,0.4599,0.4599,0.6844
+RBF SVC (Tuned),NYC,NYC,Şehir İçi,0.4611,0.3519,0.6683,0.6761
+RBF SVC (Tuned),NYC,Chicago,Çapraz Aktarım,0.4915,0.4615,0.5255,0.6999
+Random Forest,NYC,NYC,Şehir İçi,0.482,0.379,0.662,0.704
+Random Forest,NYC,Chicago,Çapraz Aktarım,0.5161,0.507,0.5255,0.7065
+Linear SVC,Chicago,NYC,Çapraz Aktarım,0.4322,0.3138,0.6942,0.6276
+Linear SVC,Chicago,Chicago,Şehir İçi,0.4656,0.488,0.4453,0.7075
+RBF SVC (Tuned),Chicago,NYC,Çapraz Aktarım,0.4151,0.3037,0.6557,0.6071
+RBF SVC (Tuned),Chicago,Chicago,Şehir İçi,0.5031,0.4339,0.5985,0.7188
+Random Forest,Chicago,NYC,Çapraz Aktarım,0.3656,0.2832,0.5154,0.5648
+Random Forest,Chicago,Chicago,Şehir İçi,0.5109,0.4457,0.5985,0.7239

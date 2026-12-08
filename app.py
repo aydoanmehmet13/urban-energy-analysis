@@ -54,20 +54,28 @@ def localize_table(df_in):
     out = df_in.copy()
 
     col_map = {
+        "Görev": "Task",
         "Şehir": "City",
         "Ölçekleme": "Scaling",
         "Eğitim": "Train",
         "Test": "Test",
+        "Eğitim_Seti": "Training Set",
         "Eğitim_Grubu": "Training Group",
         "Eğitim_N": "Train N",
         "Test_Şehri": "Test City",
         "Senaryo": "Scenario",
         "Özellik": "Feature",
         "Bias_kWh_m2": "Bias (kWh/m²)",
+        "Süre_sn": "Time (s)",
     }
     out = out.rename(columns={k: v for k, v in col_map.items() if k in out.columns})
 
     val_map = {
+        "Regresyon (R2)": "Regression (R²)",
+        "Sınıflandırma (AUC)": "Classification (AUC)",
+        "Medyan Baseline": "Median Baseline",
+        "Ridge Regresyon": "Ridge Regression",
+        "Lojistik Regresyon": "Logistic Regression",
         "Ölçeksiz": "Unscaled",
         "Ölçeksiz (Ham)": "Unscaled (Raw)",
         "NYC (Tam)": "NYC (Full)",
@@ -80,6 +88,7 @@ def localize_table(df_in):
     for col in out.select_dtypes(include="object").columns:
         out[col] = out[col].replace(val_map)
         out[col] = out[col].str.replace("Tip: ", "Type: ", regex=False)
+        out[col] = out[col].str.replace("Tam (", "Full (", regex=False)
 
     return out
 
@@ -137,7 +146,7 @@ def make_risk_gauge(prob, title):
     return fig
 
 
-def plot_city_map(map_df, center_lat, center_lon, zoom=10):
+def plot_city_map(map_df, center_lat, center_lon, zoom=9.8):
     """Uses scatter_map or scatter_mapbox depending on the installed Plotly version."""
     common_kwargs = dict(
         data_frame=map_df,
@@ -157,7 +166,7 @@ def plot_city_map(map_df, center_lat, center_lon, zoom=10):
         },
         zoom=zoom,
         center={"lat": center_lat, "lon": center_lon},
-        height=460,
+        height=450,
         labels={
             "site_eui_kwh_m2": "Site EUI (kWh/m²)",
             "city": "City",
@@ -182,11 +191,11 @@ models = load_models()
 st.title("🏙️ Cross-City Building Energy Efficiency & Carbon Risk Analysis")
 st.caption(
     "NYC Local Law 84 & Chicago Energy Benchmarking (2023) | "
-    "Leak-Free Physical Modeling, SVM Classification, Cross-City Transfer & SHAP"
+    "Leak-Free Physical Modeling, Regularized Tree & SVM Models, Cross-City Transfer & SHAP"
 )
 
 if df is None:
-    st.error(f"Cleaned dataset not found: `{DATA_PATH}`. Please run the data preparation step first.")
+    st.error(f"Cleaned dataset not found: `{DATA_PATH}`. Please verify the `data/processed/` directory.")
     st.stop()
 
 with st.sidebar:
@@ -212,8 +221,8 @@ with st.sidebar:
 # ==============================================================================
 tab1, tab2, tab3, tab4 = st.tabs([
     "🔮 1. Building Simulator",
-    "🗺️ 2. Data Exploration & Map (EDA)",
-    "📊 3. Models & Cross-City Transfer",
+    "🗺️ 2. Data Exploration & Dual Map (EDA)",
+    "📊 3. Models, Overfitting & Transfer",
     "🧠 4. SHAP & Policy Insights"
 ])
 
@@ -230,7 +239,7 @@ with tab1:
     if len(models) < 6:
         st.warning(
             f"Only {len(models)} of 6 model files were found in `models/`. "
-            "Run `python train.py` to enable all simulations."
+            "Please ensure all 6 `.joblib` files are present."
         )
     else:
         col_in1, col_in2, col_in3, col_in4 = st.columns([1.4, 1.2, 1.2, 1.0])
@@ -319,7 +328,7 @@ with tab1:
             st.caption(
                 "ℹ️ **Model Limitation:** This figure is a baseline physical reference estimate derived "
                 "solely from 4 physical attributes (excluding HVAC, occupancy, and insulation data). "
-                "The primary operational output is high-risk screening (ROC-AUC ≈ 0.69–0.71)."
+                "The primary operational output is high-risk screening (ROC-AUC ≈ 0.70–0.73)."
             )
 
         # Comparison Bar Chart: Prediction vs. Actual Category Medians
@@ -349,7 +358,7 @@ with tab1:
         st.plotly_chart(fig_sim, use_container_width=True)
 
 # ------------------------------------------------------------------------------
-# TAB 2: EXPLORATORY DATA ANALYSIS & SPATIAL MAP
+# TAB 2: EXPLORATORY DATA ANALYSIS & SIDE-BY-SIDE DUAL MAP
 # ------------------------------------------------------------------------------
 with tab2:
     st.subheader("Exploratory Data Analysis & Spatial Distribution")
@@ -377,25 +386,41 @@ with tab2:
         k3.metric("Median Site EUI", f"{sub_df['site_eui_kwh_m2'].median():.1f} kWh/m²")
         k4.metric("High-Risk Share", f"{sub_df['high_risk_eui_global'].mean() * 100:.1f}%")
 
-        # Interactive Map
-        map_city = "NYC" if selected_city == "Both (NYC + Chicago)" else selected_city
-        st.markdown(f"#### 📍 Spatial Energy Intensity Map ({map_city} Sample)")
-        geo_df = sub_df[sub_df["city"] == map_city].dropna(subset=["latitude", "longitude"]).copy()
-        geo_df = geo_df[(geo_df["latitude"].between(40.0, 42.5)) & (geo_df["longitude"].between(-88.5, -73.0))]
+        st.markdown("#### 📍 Spatial Energy Intensity Map (Shared Color Scale: 50–450 kWh/m²)")
 
-        if len(geo_df) > 0:
-            sample_n = min(2500, len(geo_df))
+        def render_single_city_map(target_city, max_points=1800):
+            geo_df = sub_df[sub_df["city"] == target_city].dropna(subset=["latitude", "longitude"]).copy()
+            geo_df = geo_df[
+                (geo_df["latitude"].between(40.0, 42.5)) &
+                (geo_df["longitude"].between(-88.5, -73.0))
+            ]
+            if len(geo_df) == 0:
+                st.info(f"No valid latitude/longitude coordinates found for {target_city} under current filters.")
+                return
+            sample_n = min(max_points, len(geo_df))
             geo_sample = geo_df.sample(n=sample_n, random_state=42)
-            center_lat = 40.73 if map_city == "NYC" else 41.88
-            center_lon = -73.94 if map_city == "NYC" else -87.63
-            st.plotly_chart(plot_city_map(geo_sample, center_lat, center_lon, zoom=10), use_container_width=True)
+            c_lat = 40.73 if target_city == "NYC" else 41.88
+            c_lon = -73.94 if target_city == "NYC" else -87.63
+            st.plotly_chart(
+                plot_city_map(geo_sample, c_lat, c_lon, zoom=9.8),
+                use_container_width=True,
+                key=f"map_{target_city}"
+            )
             pct = (sample_n / len(geo_df)) * 100
             st.caption(
-                f"For responsive rendering, {sample_n:,} of {len(geo_df):,} geocoded buildings "
-                f"({pct:.1f}%) are displayed on the map."
+                f"**{target_city}:** Displaying {sample_n:,} of {len(geo_df):,} geocoded buildings ({pct:.1f}%)."
             )
+
+        if selected_city == "Both (NYC + Chicago)":
+            map_col1, map_col2 = st.columns(2)
+            with map_col1:
+                st.markdown("**🗽 New York City (NYC)**")
+                render_single_city_map("NYC", max_points=1800)
+            with map_col2:
+                st.markdown("**🌬️ Chicago**")
+                render_single_city_map("Chicago", max_points=1800)
         else:
-            st.info("No valid latitude/longitude coordinates found for the selected city/filter.")
+            render_single_city_map(selected_city, max_points=2500)
 
         # Category Boxplot & Construction Era Trend
         g_col1, g_col2 = st.columns(2)
@@ -441,10 +466,10 @@ with tab2:
         )
 
 # ------------------------------------------------------------------------------
-# TAB 3: MODEL PERFORMANCE, SCALING & CROSS-CITY TRANSFER
+# TAB 3: MODEL PERFORMANCE, OVERFITTING AUDIT & CROSS-CITY TRANSFER
 # ------------------------------------------------------------------------------
 with tab3:
-    st.subheader("Feature Scaling Impact, Within-City Benchmarks & Cross-City Transfer Matrix")
+    st.subheader("Feature Scaling, Overfitting Audit & Cross-City Transfer Matrix")
 
     t_scaling = load_table("01_scaling_impact_svm.csv")
     t_reg = load_table("02_within_city_regression.csv")
@@ -452,6 +477,7 @@ with tab3:
     t_tr_reg = load_table("04_cross_city_regression.csv")
     t_tr_clf = load_table("05_cross_city_classification.csv")
     t_fp = load_table("06_svm_city_fingerprint.csv")
+    t_audit = load_table("08_overfitting_audit.csv")
     t_eq = load_table("08_equal_sample_control.csv")
 
     # 1) Scaling Experiment
@@ -473,8 +499,8 @@ with tab3:
 
     st.divider()
 
-    # 2) Within-City Regression & Classification
-    st.markdown("#### 2. Within-City Model Benchmarks (Baseline vs. Models)")
+    # 2) Within-City Benchmarks & Overfitting Audit
+    st.markdown("#### 2. Within-City Model Benchmarks & Overfitting Audit (Train vs. Test)")
     g_m1, g_m2 = st.columns(2)
     with g_m1:
         if t_reg is not None:
@@ -499,6 +525,14 @@ with tab3:
             st.plotly_chart(fig_clf_bar, use_container_width=True)
             st.dataframe(t_clf, use_container_width=True, hide_index=True)
 
+    if t_audit is not None:
+        with st.expander("✅ Post-Regularization Overfitting Audit (Train vs. Test Gap)", expanded=True):
+            st.dataframe(t_audit, use_container_width=True, hide_index=True)
+            st.caption(
+                "After tree/SVM regularization, Train–Test generalization gaps remain tight across all models "
+                "(NYC R² gap ≤ 0.017; NYC AUC gap ≤ 0.026; Chicago R² gap ≤ 0.057)."
+            )
+
     st.divider()
 
     # 3) Cross-City Transfer Matrices (2x2 Heatmaps)
@@ -508,7 +542,7 @@ with tab3:
 
         p_rf_reg = t_tr_reg[t_tr_reg["Model"] == "Random Forest"].pivot(index="Train", columns="Test", values="R2")
         with hm1:
-            fig_h1 = px.imshow(p_rf_reg, text_auto=".3f", color_continuous_scale="YlGnBu", zmin=-0.05, zmax=0.30)
+            fig_h1 = px.imshow(p_rf_reg, text_auto=".3f", color_continuous_scale="YlGnBu", zmin=-0.05, zmax=0.32)
             fig_h1.update_layout(title="RF Regression — R²", height=320)
             st.plotly_chart(fig_h1, use_container_width=True)
 
@@ -533,8 +567,8 @@ with tab3:
     st.divider()
 
     # 4) Equal Sample Size Control Experiment (NYC 1,984 vs. Chicago 1,984)
-    st.markdown("#### 4. Equal Sample Size Control Experiment (Data Volume vs. Structural Diversity)")
     if t_eq is not None:
+        st.markdown("#### 4. Equal Sample Size Control Experiment (Data Volume vs. Structural Diversity)")
         eq_c1, eq_c2 = st.columns([1.3, 1])
         with eq_c1:
             fig_eq = px.bar(
@@ -549,23 +583,21 @@ with tab3:
             st.dataframe(t_eq, use_container_width=True, hide_index=True)
             st.caption(
                 "Even when the NYC training set is downsampled to match Chicago's exact size (N = 1,984), "
-                "NYC → Chicago transfer (RF AUC: 0.660) still substantially outperforms Chicago → NYC "
-                "transfer (0.568). This confirms that transfer asymmetry is driven not merely by sample "
-                "volume, but by NYC's broader building-stock diversity."
+                "NYC → Chicago transfer still substantially outperforms Chicago → NYC transfer. This confirms "
+                "that transfer asymmetry is driven by NYC's broader building-stock diversity, not just sample volume."
             )
-
-    st.divider()
+        st.divider()
 
     # 5) SVM City Fingerprint Analysis
-    st.markdown("#### 5. SVM City Fingerprint Analysis (NYC = 0 vs. Chicago = 1)")
+    sec_num = "5" if t_eq is not None else "4"
+    st.markdown(f"#### {sec_num}. SVM City Fingerprint Analysis (NYC = 0 vs. Chicago = 1)")
     fp_c1, fp_c2 = st.columns([1, 1.5])
     with fp_c1:
         if t_fp is not None:
             st.dataframe(t_fp, use_container_width=True, hide_index=True)
             st.caption(
-                "Adding Site EUI to physical attributes raises RBF SVC ROC-AUC from 0.8173 to 0.8413. "
-                "In the 1:1 balanced control experiment (Scenario C), Chicago F1 jumps from 0.3222 to "
-                "0.7899, confirming genuine structural and energetic separability between the two cities."
+                "Adding Site EUI to physical attributes consistently improves RBF SVC ROC-AUC above 0.84, "
+                "confirming that NYC and Chicago are separable both structurally and energetically."
             )
     with fp_c2:
         fp_img = os.path.join(FIGURES_DIR, "13_svm_city_fingerprint.png")

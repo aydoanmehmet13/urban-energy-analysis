@@ -1,0 +1,13 @@
+Görev,Şehir,Model,Train,Test,Gap
+Regresyon (R2),NYC,Ridge Regresyon,0.0911,0.0905,0.0006
+Regresyon (R2),NYC,Random Forest,0.1517,0.1349,0.0167
+Regresyon (R2),NYC,LightGBM,0.1443,0.138,0.0063
+Sınıflandırma (AUC),NYC,RBF SVC (Tuned),0.7001,0.6746,0.0255
+Sınıflandırma (AUC),NYC,Random Forest,0.7207,0.7002,0.0204
+Sınıflandırma (AUC),NYC,LightGBM,0.7132,0.702,0.0112
+Regresyon (R2),Chicago,Ridge Regresyon,0.2618,0.2473,0.0145
+Regresyon (R2),Chicago,Random Forest,0.3391,0.2962,0.043
+Regresyon (R2),Chicago,LightGBM,0.2978,0.2404,0.0574
+Sınıflandırma (AUC),Chicago,RBF SVC (Tuned),0.7491,0.7187,0.0303
+Sınıflandırma (AUC),Chicago,Random Forest,0.8021,0.7253,0.0768
+Sınıflandırma (AUC),Chicago,LightGBM,0.7849,0.7263,0.0586
